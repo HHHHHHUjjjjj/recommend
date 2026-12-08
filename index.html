@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+python3 -m http.server 8000 --bind 0.0.0.0<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -21,9 +21,10 @@ h1{font-size:25px;margin:0 0 8px}.intro{font-size:14px;color:var(--muted);line-h
 .disclaimer p{margin:0 0 9px;font-size:12px;line-height:1.85;color:#4d5a70}
 .disclaimer p:last-child{margin-bottom:0}
 .disclaimer b{color:var(--ink);font-weight:700}
+.adjustment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.adjustment .field,.adjustment .metric{background:#f7f8fb;border-radius:10px;padding:13px}.adjustment .field input{background:#fff}
 .btn{border:1px solid var(--line);background:white;border-radius:8px;padding:8px 12px;cursor:pointer;color:#4b5870;font-size:13px}.actions{display:flex;justify-content:flex-end;margin-bottom:12px}
 .mode{display:none}.mode.active{display:block}
-@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.phases{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:460px){body{padding:18px 10px}.card{padding:15px}h1{font-size:21px}.grid{grid-template-columns:1fr}.metric .v{font-size:19px}.tab{flex:1;padding:11px 8px}}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.phases{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:460px){body{padding:18px 10px}.card{padding:15px}h1{font-size:21px}.grid,.adjustment{grid-template-columns:1fr}.metric .v{font-size:19px}.tab{flex:1;padding:11px 8px}}
 </style></head>
 <body><div class="wrap">
 <h1>全域 ROAS 测算器</h1>
@@ -37,12 +38,15 @@ h1{font-size:25px;margin:0 0 8px}.intro{font-size:14px;color:var(--muted);line-h
  </div></section>
  <section class="card"><h2>二、单品盈亏平衡测算</h2>
   <div class="metrics">
+   <div class="metric"><div class="k">单品盈亏平衡最低 ROAS</div><div class="v" id="sRoas">—</div></div>
    <div class="metric"><div class="k">活动生效销售价</div><div class="v" id="sSale">—</div></div>
    <div class="metric"><div class="k">单件商品成本</div><div class="v" id="sCostShow">—</div></div>
-   <div class="metric"><div class="k">单件毛利空间</div><div class="v" id="sProfit">—</div></div>
-   <div class="metric"><div class="k">活动毛利率</div><div class="v" id="sMargin">—</div></div>
+   <div class="metric"><div class="k">活动毛利率（投放前）</div><div class="v" id="sMargin">—</div></div>
   </div>
-  <div class="hero"><div class="k">单品盈亏平衡最低 ROAS</div><div class="v" id="sRoas">—</div><div class="sub" id="sRoasHint">在不考虑其他费用的情况下，推广花费不超过单件毛利空间即可实现单品盈亏平衡。</div></div>
+  <div class="adjustment">
+   <div class="field"><label for="sTargetRoas">手动调节 ROAS</label><input id="sTargetRoas" type="number" min=".01" step=".1" value="3"><div class="hint">单件推广费 = 活动销售价 ÷ ROAS</div></div>
+   <div class="metric"><div class="k">投放后单件毛利空间</div><div class="v" id="sProfit">—</div></div>
+  </div>
   <div class="status" id="sStatus">—</div>
  </section>
  <section class="card"><h2>三、不同活动折扣下的最低 ROAS 对照</h2><div class="tablewrap"><table style="min-width:480px"><thead><tr><th>活动折扣</th><th>活动销售价</th><th>单件毛利</th><th>最低 ROAS</th></tr></thead><tbody id="sTable"></tbody></table></div>
@@ -110,13 +114,19 @@ $('tabSingle').addEventListener('click',()=>switchMode('single'));
 $('tabPhase').addEventListener('click',()=>switchMode('phase'));
 
 function calcSingle(){
- const price=num('sPrice'),cost=num('sCost'),discount=num('sDiscount'),sale=price*discount/10,profit=sale-cost,valid=price>0&&cost>=0&&discount>0&&discount<=10;
+ const price=num('sPrice'),cost=num('sCost'),discount=num('sDiscount'),roas=num('sTargetRoas'),sale=price*discount/10,profit=sale-cost,valid=price>0&&cost>=0&&discount>0&&discount<=10;
  if(!valid){['sSale','sCostShow','sProfit','sMargin','sRoas'].forEach(id=>$(id).textContent='—');$('sTable').innerHTML='';$('sStatus').className='status bad';$('sStatus').textContent='请检查输入：申报价须大于0，成本不能小于0，活动折扣须在0.1至10折之间。';return;}
- $('sSale').textContent=money(sale);$('sCostShow').textContent=money(cost);$('sProfit').textContent=money(profit);$('sMargin').textContent=(profit/sale*100).toFixed(2)+'%';
- if(profit<=0){$('sRoas').textContent='无法实现';$('sRoasHint').textContent='活动销售价不高于单件成本，商品没有可用于推广的毛利空间。';$('sStatus').className='status bad';$('sStatus').textContent='当前活动价格无法覆盖单件成本，继续投放会扩大亏损。请提高申报价/折扣或降低成本。';}
- else{$('sRoas').textContent=(sale/profit).toFixed(2)+'x';$('sRoasHint').textContent=`每件商品最多可承受 ${money(profit)} 推广费用；最低 ROAS 为活动销售价 ÷ 单件毛利。`;$('sStatus').className='status';$('sStatus').textContent='当前活动价高于单件成本，存在推广毛利空间。该结果未计入平台佣金、物流、退款损失等其他费用。';}
+ $('sSale').textContent=money(sale);$('sCostShow').textContent=money(cost);$('sMargin').textContent=(profit/sale*100).toFixed(2)+'%';
+ $('sRoas').textContent=profit>0?(sale/profit).toFixed(2)+'x':'无法实现';
  const discounts=[10,9.5,9,8.5,8,7.5,7,6.5,6];
  $('sTable').innerHTML=discounts.map(d=>{const sp=price*d/10,g=sp-cost,roas=g>0?(sp/g).toFixed(2)+'x':'无法实现';return `<tr><td>${d.toFixed(1)}折</td><td>${money(sp)}</td><td class="${g<=0?'over':''}">${money(g)}</td><td class="${g<=0?'over':''}">${roas}</td></tr>`}).join('');
+ if(!(roas>0)){ $('sProfit').textContent='—';$('sStatus').className='status bad';$('sStatus').textContent='请将手动调节的 ROAS 设置为大于0的数值。';return;}
+ const afterAdProfit=profit-sale/roas;
+ $('sProfit').textContent=money(afterAdProfit);
+ if(profit<=0){$('sStatus').className='status bad';$('sStatus').textContent='当前活动价格无法覆盖单件成本，继续投放会扩大亏损。请提高申报价/折扣或降低成本。';}
+ else if(afterAdProfit<0){$('sStatus').className='status bad';$('sStatus').textContent=`当前 ROAS 低于盈亏平衡最低 ROAS ${(sale/profit).toFixed(2)}x，投放后每件亏损 ${money(-afterAdProfit)}。`;}
+ else if(afterAdProfit<0.000001){$('sStatus').className='status';$('sStatus').textContent='当前 ROAS 达到盈亏平衡，投放后单件毛利空间约为0。';}
+ else{$('sStatus').className='status';$('sStatus').textContent=`投放后每件剩余毛利空间为 ${money(afterAdProfit)}。该结果未计入平台佣金、物流、退款损失等其他费用。`;}
 }
 function calcPhase(){
  const qty=num('qty'),price=num('price'),cost=num('cost'),steady=num('steadyDays'),p1=num('p1'),p2=num('p2'),shares=[p1/100,p2/100,1-(p1+p2)/100],rs=[num('r1'),num('r2'),num('r3')],ds=[num('d1'),num('d2'),num('d3')],days=[14,16,steady],names=['新品营销期','上升期','平稳期'];
@@ -133,7 +143,7 @@ function calcPhase(){
  else if(over)$('mainStatus').textContent=`按目标 ROAS 预计推广费 ${money(planned)} 已超过整批可承受推广费 ${money(pool)}，超出 ${money(planned-pool)}，已标红提示。每日预算上限已按阶段理论推广费占比同比例压缩。`;
  else $('mainStatus').textContent=`按目标 ROAS 预计推广费 ${money(planned)} 未超过整批可承受推广费 ${money(pool)}，预计还剩余 ${money(pool-planned)} 毛利空间。`;
 }
-['sPrice','sCost','sDiscount'].forEach(id=>$(id).addEventListener('input',calcSingle));
+['sPrice','sCost','sDiscount','sTargetRoas'].forEach(id=>$(id).addEventListener('input',calcSingle));
 ['qty','price','cost','steadyDays','p1','r1','d1','p2','r2','d2','r3','d3'].forEach(id=>$(id).addEventListener('input',calcPhase));
 $('reset').addEventListener('click',()=>{Object.entries({qty:1000,price:100,cost:40,steadyDays:30,p1:10,r1:3,d1:8,p2:50,r2:5,d2:8.5,r3:10,d3:9}).forEach(([k,v])=>$(k).value=v);calcPhase();});
 calcSingle();calcPhase();
